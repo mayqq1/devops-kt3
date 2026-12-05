@@ -5,3 +5,7 @@ npm-debug.log
 tests
 coverage
 .env
+docker-compose.yml
+prometheus.yml
+grafana
+deploy.yml

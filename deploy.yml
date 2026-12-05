@@ -1,0 +1,126 @@
+---
+- name: Deploy DevOps final stack on localhost
+  hosts: localhost
+  connection: local
+  become: true
+  gather_facts: true
+
+  vars:
+    deploy_dir: /opt/devops-final
+    project_src: "{{ playbook_dir }}"
+
+  tasks:
+    - name: Check whether Docker is installed
+      ansible.builtin.command: docker --version
+      register: docker_check
+      changed_when: false
+      failed_when: false
+
+    - name: Install Docker Engine and Compose plugin on Debian or Ubuntu
+      ansible.builtin.apt:
+        name:
+          - docker.io
+          - docker-compose-v2
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      when:
+        - docker_check.rc != 0
+        - ansible_facts.os_family == 'Debian'
+        - ansible_facts.pkg_mgr == 'apt'
+
+    - name: Check whether Docker Compose plugin is installed
+      ansible.builtin.command: docker compose version
+      register: compose_check
+      changed_when: false
+      failed_when: false
+
+    - name: Install Docker Compose plugin when it is missing
+      ansible.builtin.apt:
+        name: docker-compose-v2
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+      when:
+        - compose_check.rc != 0
+        - ansible_facts.os_family == 'Debian'
+        - ansible_facts.pkg_mgr == 'apt'
+
+    - name: Ensure Docker service is running and enabled
+      ansible.builtin.service:
+        name: docker
+        state: started
+        enabled: true
+      when: ansible_facts.os_family == 'Debian'
+
+    - name: Create deployment and Grafana provisioning directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop:
+        - "{{ deploy_dir }}"
+        - "{{ deploy_dir }}/src"
+        - "{{ deploy_dir }}/grafana/provisioning/datasources"
+
+    - name: Copy Docker Compose file
+      ansible.builtin.copy:
+        src: "{{ project_src }}/docker-compose.yml"
+        dest: "{{ deploy_dir }}/docker-compose.yml"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Copy Prometheus configuration
+      ansible.builtin.copy:
+        src: "{{ project_src }}/prometheus.yml"
+        dest: "{{ deploy_dir }}/prometheus.yml"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Copy application Docker build files
+      ansible.builtin.copy:
+        src: "{{ project_src }}/{{ item }}"
+        dest: "{{ deploy_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - Dockerfile
+        - package.json
+        - package-lock.json
+
+    - name: Copy application source directory
+      ansible.builtin.copy:
+        src: "{{ project_src }}/src/"
+        dest: "{{ deploy_dir }}/src/"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Copy Grafana Prometheus datasource provisioning
+      ansible.builtin.copy:
+        src: "{{ project_src }}/grafana/provisioning/datasources/prometheus.yml"
+        dest: "{{ deploy_dir }}/grafana/provisioning/datasources/prometheus.yml"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Start or update the stack
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - up
+          - -d
+          - --build
+        chdir: "{{ deploy_dir }}"
+      register: compose_up
+      changed_when: >-
+        'Created' in compose_up.stdout or
+        'Started' in compose_up.stdout or
+        'Recreated' in compose_up.stdout or
+        'Building' in compose_up.stdout
