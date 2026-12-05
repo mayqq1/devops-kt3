@@ -3,5 +3,5 @@ const app = require('./app');
 const port = process.env.PORT || 3000;
 
 app.listen(port, () => {
-  console.log(`KT3 App listening on port ${port}`);
+  console.log(`DevOps Final Project listening on port ${port}`);
 });
