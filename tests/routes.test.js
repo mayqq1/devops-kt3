@@ -8,9 +8,12 @@ describe('HTTP routes', () => {
     expect(response.status).toBe(200);
     expect(response.text).toBe('KT3 App');
   });
-
+  
+  
+  
   test('GET /health returns an ok status', async () => {
     const response = await request(app).get('/health');
+    expect(response.text).toBe('Неверный текст');
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ status: 'ok' });
